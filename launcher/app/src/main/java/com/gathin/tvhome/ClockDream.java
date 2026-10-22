@@ -16,6 +16,7 @@ public class ClockDream extends DreamService {
         setInteractive(false);   // any key wakes the TV back to where it was
         setFullscreen(true);
         setScreenBright(false);
+        Outfit.install(this);
         setContentView(R.layout.dream_clock);
         scene = new ClockScene(getWindow().getDecorView());
     }

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.os.Build;
 import android.graphics.Canvas;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
@@ -178,7 +179,7 @@ final class WallpaperPlayer {
         text.setFocusable(false);
         text.setAlpha(0f);
         try {
-            text.setTypeface(context.getResources().getFont(R.font.outfit_regular));
+            text.setTypeface(Fonts.of(context, R.font.outfit_regular, false));
         } catch (Exception ignored) {
             // the system font is fine
         }
@@ -250,7 +251,9 @@ final class WallpaperPlayer {
             if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
             // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
-            Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
+            // A hardware bitmap needs Android 8.0; before that the software copy is the one that stays.
+            Bitmap gpu = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? decoded.copy(Bitmap.Config.HARDWARE, false) : null;
             if (gpu == null) return decoded;
             decoded.recycle();
             return gpu;

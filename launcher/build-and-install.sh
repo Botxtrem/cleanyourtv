@@ -47,8 +47,20 @@ export PATH="$JAVA_HOME/bin:$PATH"
 # Only a launcher we recognise is accepted: the answer can also be Android's chooser ("android"),
 # the setup wizard, or another third-party launcher, none of which should be disabled by accident.
 # Pass STOCK_LAUNCHER=<package> to name it yourself, or STOCK_LAUNCHER=none to disable nothing.
+#
+# Fire OS 5 (Android 5.1) has no cmd binary at all, pm disable-user is refused with a
+# SecurityException, and the stock launcher is protected: it keeps Home whatever happens. There the
+# launcher runs as an ordinary app, opened from the Fire TV app row, so nothing is taken over and
+# nothing is disabled. Detect that on the TV instead of guessing it from the model.
 KNOWN_STOCK_LAUNCHERS="com.google.android.tvlauncher com.google.android.apps.tv.launcherx com.google.android.leanbacklauncher com.mitv.tvhome"
-if [ -z "${STOCK_LAUNCHER:-}" ]; then
+FIRE_OS=0
+if [ -z "$("$PY" -I "$TOOLS/tv.py" 'which cmd' 2>/dev/null | tr -d '\r' || true)" ]; then
+  FIRE_OS=1
+  echo "Fire OS without the cmd package (Android 6 and older): the launcher is installed as an app, not as Home."
+fi
+if [ "$FIRE_OS" = 1 ]; then
+  STOCK_LAUNCHER=none
+elif [ -z "${STOCK_LAUNCHER:-}" ]; then
   HOME_PKG=$("$PY" -I ../tools/tv.py 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' \
     | tail -n 1 | tr -d '\r' | cut -d/ -f1) || {
     echo "ERROR: could not ask the TV which launcher owns Home. Check TV_HOST and the debugging prompt on the TV," >&2
@@ -115,13 +127,18 @@ if ! printf '%s' "$START_OUT" | grep -qF 'Status: ok' || printf '%s' "$START_OUT
   echo "ERROR: the new launcher did not start (see above); $STOCK_LAUNCHER was left enabled." >&2
   exit 1
 fi
-printf '%s\n' \
-  "pm grant com.gathin.tvhome android.permission.ACCESS_FINE_LOCATION 2>/dev/null; echo location-granted" \
-  "cmd package compile -m speed -f com.gathin.tvhome" \
-  "$DISABLE_STOCK" \
-  "cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity" \
-  | "$PY" -I ../tools/tv.py --batch
-
+if [ "$FIRE_OS" = 1 ]; then
+  # Fire OS 5: no cmd package, no Home to take, and pm disable-user is refused. The launcher is
+  # installed and started as an ordinary app; the stock home is left alone and keeps working.
+  "$PY" -I ../tools/tv.py 'pm grant com.gathin.tvhome android.permission.ACCESS_FINE_LOCATION 2>/dev/null; echo location-granted' || true
+else
+  printf '%s\n' \
+    "pm grant com.gathin.tvhome android.permission.ACCESS_FINE_LOCATION 2>/dev/null; echo location-granted" \
+    "cmd package compile -m speed -f com.gathin.tvhome" \
+    "$DISABLE_STOCK" \
+    "cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity" \
+    | "$PY" -I ../tools/tv.py --batch
+fi
 # Home's owner, or an empty string when the TV cannot be reached (pipefail would otherwise make a
 # lost connection abort the script with no explanation).
 query_home() {
@@ -161,6 +178,15 @@ rollback_home() {
 # on Google TV 14 the next candidate is the setup wizard's RecoveryActivity, which crash-loops
 # system_server (see examples/xiaomi-tv-a-pro-2026). So check where Home ended up, and put the
 # stock launcher back if it is not ours.
+if [ "$FIRE_OS" = 1 ]; then
+  # Fire OS 5: Home belongs to the protected stock launcher and stays there. Check that the
+  # launcher's own activity is the one on screen instead.
+  RUNNING=$("$PY" -I "$TOOLS/tv.py" 'dumpsys activity activities | grep -m1 -E "mFocusedActivity|mResumedActivity"' 2>/dev/null | tr -d '\r' || true)
+  case "$RUNNING" in
+    *com.gathin.tvhome*) echo "The launcher is on screen: $RUNNING" ;;
+    *) echo "WARNING: the launcher does not appear in the focused activity: ${RUNNING:-unknown}" >&2 ;;
+  esac
+else
 HOME_NOW=$(query_home)
 case "$HOME_NOW" in
   com.gathin.tvhome/*) echo "Home now resolves to $HOME_NOW" ;;
@@ -177,6 +203,7 @@ case "$HOME_NOW" in
     fi
     exit 1 ;;
 esac
+fi
 
 # Optional accessibility services. Off unless asked for, and Android switches them off again on
 # every reinstall, so pass the flag each time you run this script.
@@ -191,8 +218,16 @@ esac
 # switch accessibility off and write it back (as tools/theme.sh does).
 enable_service() {   # appends to enabled_accessibility_services without dropping other services
   svc=com.gathin.tvhome/.$1
-  "$PY" -I ../tools/tv.py "cmd appops set com.gathin.tvhome AUTO_START allow 2>/dev/null; s=\$(settings get secure enabled_accessibility_services); case \"\$s\" in *$1*) settings put secure enabled_accessibility_services ''; settings put secure accessibility_enabled 0; sleep 1; settings put secure enabled_accessibility_services \"\$s\" ;; null|'') settings put secure enabled_accessibility_services $svc ;; *) settings put secure enabled_accessibility_services \"\$s:$svc\" ;; esac; settings put secure accessibility_enabled 1; echo $1 enabled"
+  # cmd appops is Android 7 and newer; the appops command itself is Android 4.3 and newer.
+  APPOPS="cmd appops set com.gathin.tvhome AUTO_START allow 2>/dev/null"
+  [ "$FIRE_OS" = 1 ] && APPOPS="appops set com.gathin.tvhome AUTO_START allow 2>/dev/null"
+  "$PY" -I ../tools/tv.py "$APPOPS; s=\$(settings get secure enabled_accessibility_services); case \"\$s\" in *$1*) settings put secure enabled_accessibility_services ''; settings put secure accessibility_enabled 0; sleep 1; settings put secure enabled_accessibility_services \"\$s\" ;; null|'') settings put secure enabled_accessibility_services $svc ;; *) settings put secure enabled_accessibility_services \"\$s:$svc\" ;; esac; settings put secure accessibility_enabled 1; echo $1 enabled"
 }
 if [ "${INPUT_KEY_SERVICE:-0}" = 1 ]; then enable_service InputKeyService; fi
 if [ "${HOME_KEY_SERVICE:-0}" = 1 ]; then enable_service HomeKeyService; fi
-echo "Installed. Press Home on the remote to see it."
+if [ "$FIRE_OS" = 1 ]; then
+  echo "Installed. Fire OS keeps its own Home: open the launcher from the app row (the Apps button on the"
+  echo "remote, then the launcher tile), or mark it as a favourite to have it in the bottom row."
+else
+  echo "Installed. Press Home on the remote to see it."
+fi

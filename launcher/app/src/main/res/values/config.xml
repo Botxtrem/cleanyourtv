@@ -15,22 +15,34 @@
         <item>com.amazon.tv.launcher/com.amazon.tv.launcher.ui.MainSettingsActivity</item>
     </string-array>
 
-    <!-- Apps pinned to the dock row at the bottom, in this order. Missing apps are skipped. -->
+    <!-- Apps pinned to the dock row at the bottom, in this order. Missing apps are skipped.
+         Fire OS port: these are the apps this house actually uses (the BotXtrem ones and SmartTube). -->
     <string-array name="dock_apps">
-        <item>com.netflix.ninja</item>
-        <item>com.amazon.amazonvideo.livingroom</item>
-        <item>com.google.android.youtube.tv</item>
-        <item>in.startv.hotstar</item>
+        <item>com.iptvfiretv</item>
+        <item>tv.botxtrem.sports2</item>
+        <item>com.animeundertv</item>
+        <item>com.pelisplustv</item>
+        <item>com.musicbotxtrem</item>
+        <item>org.smarttube.stable</item>
     </string-array>
     <!-- With fewer dock_apps than columns (or a dock app that is not installed), the free dock slots take
          the first grid apps, so the dock never shows a gap. false leaves them empty (#162); a theme can
          set "fill_dock": false. -->
     <bool name="fill_dock">true</bool>
 
-    <!-- Apps never shown as tiles (e.g. the Live TV app, which the Inputs menu already covers). -->
+    <!-- Apps never shown as tiles (e.g. the Live TV app, which the Inputs menu already covers).
+         Fire OS port: the Android internals and the Amazon helpers that are not apps to open. -->
     <string-array name="hidden_apps">
         <item>com.mediatek.wwtv.tvcenter</item>
         <item>com.mitv.gallery</item>
+        <item>com.android.settings</item>
+        <item>com.android.packageinstaller</item>
+        <item>com.android.providers.downloads</item>
+        <item>com.android.documentsui</item>
+        <item>com.android.vpndialogs</item>
+        <item>com.amazon.tv.oobe</item>
+        <item>com.amazon.device.settings</item>
+        <item>com.amazon.ftv.screensaver</item>
     </string-array>
 
     <!-- The TV's Live TV / tuner app, offered at the end of the Inputs menu. Leave empty to omit. -->
@@ -182,7 +194,7 @@
          Inputs keeps its label. -->
     <bool name="icon_only_buttons">false</bool>
     <!-- The app library as a round button in the top bar, beside Settings (app_library must be on too). -->
-    <bool name="library_button">false</bool>
+    <bool name="library_button">true</bool>
     <!-- With icon_only_buttons: keep the network name on the Wi-Fi pill up to this width in dp, cut with an ellipsis.
          0 leaves the Wi-Fi pill as an icon. -->
     <integer name="wifi_label_width">0</integer>
@@ -224,8 +236,20 @@
          Off by default because the chooser is also available from launcher settings. -->
     <bool name="show_home_settings_shortcut">false</bool>
 
-    <!-- Installed launchable apps, including ordinary Android apps. Also settable in config.json. -->
-    <bool name="app_library">false</bool>
+    <!-- Installed launchable apps, including ordinary Android apps. Also settable in config.json.
+         Fire OS port: on, because the Fire TV app row is the plain launcher list and the launcher
+         shows the same apps, so browsing them here is the quickest way to find one. -->
+    <bool name="app_library">true</bool>
+
+    <!-- Which apps the home screen shows as tiles.
+         auto     - the TV apps (the leanback category) on a device that declares the leanback feature,
+                    every app elsewhere. Fire OS (Amazon Fire TV) declares no leanback feature, so the
+                    leanback-only list would leave the grid empty there.
+         leanback - only apps that declare the leanback category (upstream behaviour).
+         launcher - only apps with the plain launcher category.
+         both     - the TV apps first, then every other app.
+         A theme can set the same key with "apps_source" in its config.json. -->
+    <string name="apps_source" translatable="false">auto</string>
 
     <!-- Module cards: an app that declares a card (docs/specs/card.md) can stand in for its tile with its own
          label, caption and glow colour, once you answer Show on the prompt. false: never look for cards or ask. -->

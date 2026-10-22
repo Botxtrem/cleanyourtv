@@ -107,9 +107,28 @@ if [ -n "$PKGS" ] && [ -z "$HOME_PKG" ] && [ -z "${FORCE_HOME:-}" ]; then
   echo 'there is: disabled, it leaves nothing to start, and a set with no recovery has no way back (#795).' >&2
 fi
 
+# Firmware that refuses every change: Fire OS 5 (Android 5.1) answers pm disable-user with a
+# SecurityException, pm uninstall --user 0 with DELETE_FAILED_INTERNAL_ERROR, and pm hide reports
+# success while nothing changes (docs/TROUBLESHOOTING.md, #577). Ask the firmware once, with the
+# first package of the list, before the batch: a refused probe changes nothing, and a probe that
+# goes through is undone right away.
+PROBE_PKG=$(printf '%s\n' "$PKGS" | head -n 1 || true)
+if [ -n "$PROBE_PKG" ]; then
+  PROBE=$("$PY" -I tools/tv.py "pm disable-user --user 0 $PROBE_PKG" 2>&1 | tr -d '\r' || true)
+  if printf '%s' "$PROBE" | grep -q 'SecurityException'; then
+    echo "This firmware refuses pm disable-user (SecurityException), so no list can be applied to it." >&2
+    echo "That is Fire OS 5 (Android 5.1) on the Amazon Fire TV, and a few other old sets. There is no" >&2
+    echo "shell route around it: nothing was disabled and nothing was changed." >&2
+    echo "What is left on such a TV is its own privacy switches (Settings > Preferences > Privacy) and" >&2
+    echo "blocking the advertising and telemetry domains at the router (a Pi-hole with a smart-TV list)." >&2
+    exit 1
+  fi
+  # The probe went through: put the package back before the real run.
+  "$PY" -I tools/tv.py "pm enable --user 0 $PROBE_PKG" >/dev/null 2>&1 || true
+fi
+
 # Only the package's own "requested permissions" block counts: a vendor app in a shared UID would otherwise
-# match through its shared user's permissions and be skipped by mistake.
-# A package that asks for android.permission.TV_INPUT_HARDWARE is usually the software layer under the
+# match through its shared user's permissions and be skipped by mistake.# A package that asks for android.permission.TV_INPUT_HARDWARE is usually the software layer under the
 # HDMI, AV and tuner inputs: routing, the HDCP handshake and scaling live in it. Disable one and the port
 # still notices the cable but shows "No Signal" for good; re-enabling the pieces in batches does not bring
 # the picture back, a full restore and a cold boot do (#321, OnePlus TV on Android 11). Keep those

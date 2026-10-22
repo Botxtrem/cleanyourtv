@@ -233,15 +233,21 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /**
      * Rebuilds the tiles. A shown module card stands in for every tile of its package (same component,
      * so focus follows it); hidden_apps wins over a card, and a card's package in dock_apps takes that slot.
+     *
+     * @param tiles the activities to show, in order (AppSources decides where they come from)
+     * @param leanbackPackages the packages that really declare the leanback category: only their tiles
+     *                         launch with it, so an ordinary app on Fire OS still starts
      */
-    void reload(List<Cards.Card> cards, List<ResolveInfo> leanback) {
+    void reload(List<Cards.Card> cards, List<ResolveInfo> tiles, Set<String> leanbackPackages) {
         PackageManager pm = ctx.getPackageManager();
-        // The LEANBACK query is shared with the module-card check (MainActivity); copy it before adding
+        // The app list is shared with the module-card check (MainActivity); copy it before adding
         // library apps so the caller's list stays as it was.
-        List<ResolveInfo> found = new ArrayList<>(leanback);
+        List<ResolveInfo> found = new ArrayList<>(tiles);
         Set<String> tvPackages = new HashSet<>();
         for (ResolveInfo ri : found) if (ri.activityInfo != null) tvPackages.add(ri.activityInfo.packageName);
-        leanbackPackages = tvPackages;
+        // The packages that declare the leanback category, not the ones in the grid: on Fire OS the grid
+        // holds ordinary apps too, and adding the leanback category to their intent would not resolve.
+        this.leanbackPackages = leanbackPackages != null ? new HashSet<>(leanbackPackages) : new HashSet<>();
         Set<String> added = LibraryApps.load(ctx);
         Set<String> removed = LibraryApps.loadRemoved(ctx);
         if (!added.isEmpty()) {

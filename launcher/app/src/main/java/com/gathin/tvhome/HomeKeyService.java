@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.UserManager;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -55,8 +56,8 @@ public class HomeKeyService extends AccessibilityService {
         // The service is directBootAware: Android 11 skips a service that is not while the user is still
         // locked at boot, writes accessibility_enabled=0 and, on TCL G03 firmware, never binds it after the
         // unlock. Config.load reads credential-protected storage, so wait for the unlock before reading it.
-        UserManager users = getSystemService(UserManager.class);
-        if (users.isUserUnlocked()) {
+        UserManager users = (UserManager) getSystemService(Context.USER_SERVICE);
+        if (unlocked(users)) {
             loadConfig();
             return;
         }
@@ -69,10 +70,19 @@ public class HomeKeyService extends AccessibilityService {
         };
         registerReceiver(unlockReceiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
         // The unlock may have happened between the check and the registration.
-        if (users.isUserUnlocked()) {
+        if (unlocked(users)) {
             stopWaitingForUnlock();
             loadConfig();
         }
+    }
+
+    /**
+     * Whether the user is unlocked. The check is Android 7.0 and newer; before that the device has no
+     * locked state for the launcher to wait for, so the config is read right away.
+     */
+    private static boolean unlocked(UserManager users) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true;
+        return users != null && users.isUserUnlocked();
     }
 
     private void stopWaitingForUnlock() {
