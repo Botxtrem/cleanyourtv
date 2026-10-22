@@ -46,17 +46,13 @@ final class AppSources {
     final List<ResolveInfo> tiles;
     /** Packages that declare the leanback category: their tiles launch with it, so the app resumes. */
     final Set<String> leanbackPackages;
-    /** True when the device is an Android TV / Google TV (it declares the leanback feature). */
+    /** True when the device is an Android TV / Google TV (leanback feature, and not the Amazon home). */
     final boolean tv;
 
     private AppSources(List<ResolveInfo> tiles, Set<String> leanbackPackages, boolean tv) {
         this.tiles = Collections.unmodifiableList(tiles);
         this.leanbackPackages = Collections.unmodifiableSet(leanbackPackages);
         this.tv = tv;
-    }
-
-    static AppSources of(Context ctx) {
-        return of(ctx, ctx.getString(R.string.apps_source));
     }
 
     static AppSources of(Context ctx, String mode) {
