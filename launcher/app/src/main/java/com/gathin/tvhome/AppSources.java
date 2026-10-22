@@ -30,11 +30,15 @@ import java.util.Set;
  *
  * The mode is read from {@code R.string.apps_source} (config.xml, and a theme may set the same key):
  * <ul>
- *   <li>{@code auto} - TV apps only on a device that declares the leanback feature, every app elsewhere.</li>
+ *   <li>{@code auto} - TV apps only on an Android TV, every app on Fire OS (see the note on the
+ *       leanback feature below).</li>
  *   <li>{@code leanback} - only apps that declare the leanback category (upstream behaviour).</li>
  *   <li>{@code launcher} - only apps with the plain launcher category.</li>
  *   <li>{@code both} - the TV apps first, then every other app.</li>
  * </ul>
+ *
+ * The leanback feature is not enough to tell an Android TV from a Fire TV: Fire OS declares
+ * {@code android.software.leanback} as well. What tells them apart is the stock Amazon home.
  */
 final class AppSources {
 
@@ -58,7 +62,11 @@ final class AppSources {
     static AppSources of(Context ctx, String mode) {
         PackageManager pm = ctx.getPackageManager();
         String self = ctx.getPackageName();
-        boolean tv = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        // An Android TV declares the leanback feature and its apps use the leanback category. Fire OS
+        // declares the leanback feature too, but its own app row is the plain launcher list and only a
+        // few apps use the leanback category, so the stock Amazon home is what tells the two apart.
+        boolean amazonTv = hasPackage(pm, "com.amazon.tv.launcher") || hasPackage(pm, "com.amazon.firehomestarter");
+        boolean tv = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) && !amazonTv;
         String wanted = mode == null ? "auto" : mode.trim().toLowerCase(Locale.ROOT);
         if ("leanback".equals(wanted)) wanted = "leanback";
         else if ("launcher".equals(wanted)) wanted = "launcher";
@@ -78,8 +86,10 @@ final class AppSources {
             wantLauncher = true;
         } else {
             // auto: a device that declares the leanback feature is an Android TV, so it keeps the TV
-            // app list. Anything else (Fire OS) shows the plain app list, plus the few TV apps it has.
-            wantLeanback = tv;
+            // app list and nothing else. Anything else (Fire OS) shows every app: the plain launcher
+            // list plus the TV apps it has, which declare the leanback category and would otherwise
+            // be missing from the grid.
+            wantLeanback = true;
             wantLauncher = !tv;
         }
 
@@ -109,7 +119,7 @@ final class AppSources {
             if (pkg.equals(self) || merged.containsKey(pkg)) continue;
             merged.put(pkg, ri);
         }
-        return new AppSources(new ArrayList<>(merged.values()), leanbackPackages, tv);
+        return new AppSources(filter(new ArrayList<>(merged.values()), self), leanbackPackages, tv);
     }
 
     private static List<ResolveInfo> query(PackageManager pm, String category) {
@@ -117,6 +127,16 @@ final class AppSources {
             return pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category), 0);
         } catch (Exception e) {
             return Collections.emptyList();
+        }
+    }
+
+    /** Whether a package is installed. */
+    private static boolean hasPackage(PackageManager pm, String pkg) {
+        try {
+            pm.getPackageInfo(pkg, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
