@@ -48,6 +48,9 @@ state = load()
 
 
 def run(command):
+    # Fire OS 5 no trae el binario `cmd`; el script lo usa para detectarlo.
+    if "which cmd" in command:
+        return "" if state.get("fire_os") else "/system/bin/cmd\n"
     if "pm install" in command:
         return "Success\n"
     if "am start" in command:
@@ -148,6 +151,7 @@ class HandoverTest(unittest.TestCase):
             "enable_fails": False,
             "drop_after_handover": False,
             "link_lost": False,
+            "fire_os": False,
             "commands": [],
         }
         state.update(overrides)
@@ -181,6 +185,14 @@ class HandoverTest(unittest.TestCase):
         self.assertTrue(state["stock_disabled"])
         self.assertEqual(state["home"], NEW_HOME)
         self.assertIsNone(self.record())
+
+    def test_fire_os_keeps_its_own_home(self):
+        result, state = self.handover(fire_os=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Installed.", result.stdout)
+        self.assertIn("Fire OS keeps its own Home", result.stdout)
+        self.assertFalse(any("pm disable-user" in c for c in state["commands"]))
+        self.assertFalse(state["stock_disabled"])
 
     def test_launcher_that_does_not_start_leaves_stock_home_enabled(self):
         result, state = self.handover(start_fails=True)
